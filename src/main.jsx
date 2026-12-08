@@ -6,8 +6,8 @@ import { TextField } from '@react-spectrum/s2/TextField';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import Markdown from 'react-markdown';
 import {
-  CARD_LAYOUTS, CARD_PARTS, CONTAINERS, STORAGE_KEY, createNode, findNode, moveNode, removeNode,
-  safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage,
+  CARD_LAYOUTS, CARD_PARTS, CONTAINERS, STORAGE_KEY, createNode, findNode, getCardOrder,
+  moveCardRegion, moveNode, removeNode, safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage,
 } from './model.js';
 import './styles.css';
 
@@ -37,26 +37,35 @@ function PageNode({ node }) {
   }
 }
 
-// The platform owns part order and styling; authors only choose which parts appear and the layout.
+// The platform owns part styling; authors choose which parts appear, their order, and the layout.
 function CardBlock({ node }) {
   const { image, title, description, link, button } = node.parts;
+  const order = getCardOrder(node);
+  const contentCount = order.filter((region) => region !== 'image').length;
   const action = (part, className) => (safeUrl(part.href)
     ? <a className={className} href={part.href} target="_blank" rel="noreferrer">{part.text}</a>
     : <p className="preview-warning">Add a valid link URL.</p>);
-  return <div className={`page-card card-${node.layout}`}>
-    {image && (safeUrl(image.src) ? <img className="card-image" src={image.src} alt={image.alt} /> : <p className="preview-warning">Add a valid image URL.</p>)}
-    <div className="card-body">
-      {title && <h3>{title.text}</h3>}
-      {description && <div className="page-text"><Markdown skipHtml>{description.text}</Markdown></div>}
-      {(link || button) && <div className="card-actions">
-        {button && action(button, 'card-button')}
-        {link && action(link, 'page-link')}
-      </div>}
-    </div>
-  </div>;
+  const horizontalPosition = (region, index) => node.layout !== 'horizontal' || !image ? undefined
+    : region === 'image'
+      ? { gridColumn: 1, gridRow: `1 / span ${contentCount}` }
+      : { gridColumn: 2, gridRow: order.slice(0, index + 1).filter((item) => item !== 'image').length };
+  return <div className={`page-card card-${node.layout}${image ? ' card-with-image' : ''}`}>{order.map((region, index) => {
+    const position = horizontalPosition(region, index);
+    if (region === 'image') return image && (safeUrl(image.src)
+      ? <img key={region} className="card-image" style={position} src={image.src} alt={image.alt} />
+      : <p key={region} className="preview-warning" style={position}>Add a valid image URL.</p>);
+    if (region === 'title') return title && <h3 key={region} className="card-content-part" style={position}>{title.text}</h3>;
+    if (region === 'description') return description && <div key={region} className="card-content-part page-text" style={position}><Markdown skipHtml>{description.text}</Markdown></div>;
+    if (region === 'actions') return <div key={region} className="card-content-part card-actions" style={position}>
+      {button && action(button, 'card-button')}
+      {link && action(link, 'page-link')}
+    </div>;
+    return null;
+  })}</div>;
 }
 
 function CardInspector({ node, onChange }) {
+  const order = getCardOrder(node);
   return <>
     <label className="field">Layout<select value={node.layout} onChange={(e) => onChange({ ...node, layout: e.target.value })}>
       {CARD_LAYOUTS.map((layout) => <option key={layout} value={layout}>{layout[0].toUpperCase() + layout.slice(1)}</option>)}
@@ -65,6 +74,20 @@ function CardInspector({ node, onChange }) {
       {Object.entries(CARD_PARTS).map(([name, { label }]) => <label key={name} className="part-toggle">
         <input type="checkbox" checked={Boolean(node.parts[name])} onChange={(e) => onChange(setCardPart(node, name, e.target.checked))} />{label}
       </label>)}
+    </fieldset>
+    <fieldset className="card-order"><legend>Card order</legend>
+      {node.layout === 'horizontal' && <p className="hint">The image stays in the left column; arrange the content regions.</p>}
+      {order.map((region, index) => {
+        const label = region === 'actions' ? 'Actions' : CARD_PARTS[region].label;
+        const locked = node.layout === 'horizontal' && region === 'image';
+        return <div className="card-order-row" key={region}>
+          <span>{label}{region === 'actions' && (node.parts.link && node.parts.button ? ' (link and button)' : '')}</span>
+          <div>
+            <button type="button" className="order-button" aria-label={`Move ${label.toLowerCase()} up`} disabled={locked || index === 0} onClick={() => onChange(moveCardRegion(node, region, -1))}>↑</button>
+            <button type="button" className="order-button" aria-label={`Move ${label.toLowerCase()} down`} disabled={locked || index === order.length - 1} onClick={() => onChange(moveCardRegion(node, region, 1))}>↓</button>
+          </div>
+        </div>;
+      })}
     </fieldset>
     {node.parts.image && <><TextField label="Image URL" value={node.parts.image.src} onChange={(src) => onChange(updateCardPart(node, 'image', { src }))} />
       <TextField label="Image alternative text" value={node.parts.image.alt} onChange={(alt) => onChange(updateCardPart(node, 'image', { alt }))} /></>}

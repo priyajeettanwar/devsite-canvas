@@ -1,25 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNode, findNode, moveNode, removeNode, safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage } from '../src/model.js';
+import { createNode, findNode, getCardOrder, moveCardRegion, moveNode, removeNode, safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage } from '../src/model.js';
 
-test('example uses the same primitives for both layouts and survives a JSON round trip', () => {
+test('example is concise and survives a JSON round trip', () => {
   const page = samplePage();
   assert.deepEqual(validatePage(page, true), []);
   const restored = JSON.parse(JSON.stringify(page));
   assert.deepEqual(restored, page);
-  assert.equal(findNode(restored.root, 'cards-grid').type, 'grid');
-  assert.equal(findNode(restored.root, 'split-grid').type, 'grid');
+  assert.equal(findNode(restored.root, 'config-grid').type, 'grid');
+  assert.equal(findNode(restored.root, 'config-card-full').type, 'card');
+  assert.equal(findNode(restored.root, 'config-card-centered').layout, 'centered');
+  assert.equal(restored.root.children.filter((node) => node.type === 'card').length, 0);
 });
 
 test('editing, adding, reordering and removing nested content preserves other content', () => {
   const page = samplePage();
-  let root = updateNode(page.root, 'card-0', (node) => ({ ...node, children: [...node.children, createNode('code', 'new-code')] }));
+  let root = updateNode(page.root, 'intro', (node) => ({ ...node, children: [...node.children, createNode('code', 'new-code')] }));
   root = updateNode(root, 'new-code', (node) => ({ ...node, text: 'const x = 1;' }));
   root = moveNode(root, 'new-code', -1);
-  assert.equal(findNode(root, 'card-0').children.at(-2).id, 'new-code');
+  assert.equal(findNode(root, 'intro').children.at(-2).id, 'new-code');
   root = removeNode(root, 'new-code');
   assert.equal(findNode(root, 'new-code'), null);
-  assert.deepEqual(findNode(root, 'card-1'), findNode(page.root, 'card-1'));
+  assert.deepEqual(findNode(root, 'config-card-centered'), findNode(page.root, 'config-card-centered'));
   assert.deepEqual(validatePage({ ...page, root }, true), []);
 });
 
@@ -39,7 +41,7 @@ test('safe links and images include relative URLs but reject executable schemes'
   for (const url of ['/assets/example.jpg', 'assets/example.jpg', '../guide', '#section', 'https://example.com']) assert.equal(safeUrl(url), true, url);
   for (const url of ['javascript:alert(1)', 'data:text/html,test', '//evil.example', 'https:\\evil.example', '']) assert.equal(safeUrl(url), false, url);
   const page = samplePage();
-  const image = findNode(page.root, 'split-image');
+  const image = findNode(page.root, 'config-card-full').parts.image;
   image.alt = '';
   image.src = 'javascript:alert(1)';
   assert.ok(validatePage(page, true).some((error) => error.includes('Images')));
@@ -59,6 +61,24 @@ test('card parts are named, so removing one part leaves the others intact', () =
   const page = samplePage();
   page.root.children.push(node);
   assert.deepEqual(validatePage(page, true), []);
+});
+
+test('card regions can be reordered, and toggling parts keeps the order valid', () => {
+  let node = findNode(samplePage().root, 'config-card-full');
+  const legacyNode = { ...node };
+  delete legacyNode.order;
+  assert.deepEqual(getCardOrder(legacyNode), ['image', 'title', 'description', 'actions']);
+  assert.deepEqual(validatePage({ version: 1, title: 'Page', root: { id: 'root', type: 'stack', surface: 'plain', children: [legacyNode] } }), []);
+  node = moveCardRegion(node, 'image', 1);
+  assert.deepEqual(getCardOrder(node), ['title', 'image', 'description', 'actions']);
+  assert.deepEqual(validatePage({ version: 1, title: 'Page', root: { id: 'root', type: 'stack', surface: 'plain', children: [node] } }), []);
+  node = setCardPart(node, 'image', false);
+  assert.deepEqual(getCardOrder(node), ['title', 'description', 'actions']);
+  node = setCardPart(node, 'image', true);
+  assert.deepEqual(getCardOrder(node), ['title', 'description', 'actions', 'image']);
+  node.order = ['title', 'title', 'description', 'actions', 'image'];
+  assert.ok(validatePage({ version: 1, title: 'Page', root: { id: 'root', type: 'stack', surface: 'plain', children: [node] } })
+    .some((error) => error.includes('each visible region exactly once')));
 });
 
 test('cards reject unknown parts, unknown layouts, empty content and unsafe links', () => {

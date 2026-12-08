@@ -29,7 +29,7 @@ npm run build
 - Cards and image/text layouts are composed from the same stack, grid, image, heading, text and link primitives. Code is also supported.
 - The author chooses from platform-owned surfaces and column counts; mobile grids collapse automatically. React Spectrum 2 powers editor controls and the surface colors use its style macro tokens.
 - Page data is versioned independently of the React editor. Markdown in text elements is rendered without raw HTML. JSON imports reject unsupported structures and fields rather than discarding them.
-- A configurable **Card** block shows a second approach: the platform defines named parts (image, title, description, link, button) and layouts (stacked, horizontal, centered); authors turn parts on or off and pick a layout instead of requesting a new card component. Parts are named rather than positional, so removing one cannot shift content into the wrong place. Unknown parts or layouts are rejected, and a card needs a title or description.
+- A configurable **Card** block shows a second approach: the platform defines named parts (image, title, description, link, button) and layouts (stacked, horizontal, centered); authors turn parts on or off, reorder visible regions, and pick a layout instead of requesting a new card component. Parts are named rather than positional, so removing one cannot shift content into the wrong place. In horizontal layout, the image stays in the left column while authors can reorder the content regions. Unknown parts or layouts are rejected, and a card needs a title or description.
 
 ## Boundaries
 

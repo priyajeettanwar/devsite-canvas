@@ -5,6 +5,7 @@ export const STORAGE_KEY = 'devsite-composer-draft-v1';
 
 // Cards expose named parts instead of positional slots, so removing one part cannot shift the others.
 export const CARD_LAYOUTS = ['stacked', 'horizontal', 'centered'];
+export const CARD_REGIONS = ['image', 'title', 'description', 'actions'];
 export const CARD_PARTS = {
   image: { label: 'Image', fields: ['src', 'alt'], defaults: { src: '/assets/reference-column.jpg', alt: 'Reference example' } },
   title: { label: 'Title', fields: ['text'], defaults: { text: 'Card title' } },
@@ -13,19 +14,45 @@ export const CARD_PARTS = {
   button: { label: 'Button', fields: ['text', 'href'], defaults: { text: 'Get started', href: 'https://developer.adobe.com/' } },
 };
 
-const card = (id, layout, partNames, overrides = {}) => ({
-  id,
-  type: 'card',
-  layout,
-  parts: Object.fromEntries(partNames.map((name) => [name, { ...CARD_PARTS[name].defaults, ...overrides[name] }])),
-});
+const card = (id, layout, partNames, overrides = {}) => {
+  const parts = Object.fromEntries(partNames.map((name) => [name, { ...CARD_PARTS[name].defaults, ...overrides[name] }]));
+  return { id, type: 'card', layout, order: getCardOrder({ parts }), parts };
+};
+
+function availableCardRegions(parts) {
+  return CARD_REGIONS.filter((region) => region === 'actions'
+    ? Boolean(parts?.link || parts?.button)
+    : Boolean(parts?.[region]));
+}
+
+export function getCardOrder(node) {
+  const available = availableCardRegions(node.parts);
+  const savedOrder = Array.isArray(node.order) ? node.order : available;
+  return [...savedOrder.filter((region, index) => available.includes(region) && savedOrder.indexOf(region) === index),
+    ...available.filter((region) => !savedOrder.includes(region))];
+}
+
+export function moveCardRegion(node, region, direction) {
+  if (node.type !== 'card') return node;
+  const order = getCardOrder(node);
+  const index = order.indexOf(region);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= order.length) return node;
+  [order[index], order[target]] = [order[target], order[index]];
+  return { ...node, order };
+}
 
 export function setCardPart(node, part, enabled) {
   if (node.type !== 'card' || !CARD_PARTS[part]) return node;
   const parts = { ...node.parts };
   if (enabled) parts[part] = parts[part] || { ...CARD_PARTS[part].defaults };
   else delete parts[part];
-  return { ...node, parts };
+  const available = availableCardRegions(parts);
+  const order = getCardOrder(node).filter((region) => available.includes(region));
+  available.forEach((region) => {
+    if (!order.includes(region)) order.push(region);
+  });
+  return { ...node, order, parts };
 }
 
 export function updateCardPart(node, part, patch) {
@@ -50,30 +77,19 @@ export function samplePage() {
         text('intro-text', 'Create flexible developer experiences with shared building blocks and a consistent platform theme.'),
         link('intro-link', 'Explore Adobe Developer'),
       ], 'emphasized'),
-      heading('resources-heading', 'Explore resources'),
-      text('resources-text', 'These examples are inspired by the DevDocs Reference cards and columns pages.'),
-      grid('cards-grid', ['First', 'Second', 'Third'].map((name, i) => stack(`card-${i}`, [
-        image(`card-image-${i}`),
-        heading(`card-heading-${i}`, `${name} card`),
-        text(`card-text-${i}`, `This is a sample description for the ${name.toLowerCase()} card.`),
-        link(`card-link-${i}`, 'Learn more'),
-      ], 'neutral'))),
-      grid('split-grid', [
-        image('split-image'),
-        stack('split-copy', [
-          heading('split-heading', 'Same elements, another layout'),
-          text('split-text', 'This image and text layout uses the same grid, stack, and content elements as the cards above.'),
-          link('split-link', 'Learn more'),
-        ]),
-      ], 2),
       heading('config-heading', 'One card block, many variations'),
-      text('config-text', 'Each card below is the same configurable block. Authors turn parts on or off and pick a platform layout instead of requesting a new component.'),
+      text('config-text', 'Turn card parts on or off and choose a layout. The platform controls the styling.'),
       grid('config-grid', [
-        card('config-card-full', 'stacked', ['image', 'title', 'description', 'link'], { title: { text: 'Full card' } }),
-        card('config-card-text', 'stacked', ['title', 'description', 'button'], { title: { text: 'Text and button' } }),
-        card('config-card-centered', 'centered', ['title', 'description', 'link'], { title: { text: 'Centered' } }),
+        card('config-card-full', 'stacked', ['image', 'title', 'description', 'link'], {
+          title: { text: 'Featured resource' },
+          description: { text: 'A card with an image, description and link.' },
+        }),
+        card('config-card-centered', 'centered', ['title', 'description', 'button'], {
+          title: { text: 'Get started' },
+          description: { text: 'A simpler variation with a button.' },
+          button: { text: 'Explore docs' },
+        }),
       ]),
-      card('config-card-horizontal', 'horizontal', ['image', 'title', 'description', 'button'], { title: { text: 'Horizontal layout' } }),
     ]),
   };
 }
@@ -156,7 +172,7 @@ export function validatePage(page, complete = false) {
     const fields = {
       stack: ['surface', 'children'], grid: ['columns', 'children'],
       heading: ['text'], text: ['text'], image: ['src', 'alt'],
-      link: ['text', 'href'], code: ['text', 'language'], card: ['layout', 'parts'],
+      link: ['text', 'href'], code: ['text', 'language'], card: ['layout', 'order', 'parts'],
     };
     if (Object.keys(node).some((key) => !['id', 'type', ...fields[node.type]].includes(key))) errors.push(`${node.type} contains unsupported fields.`);
     count += 1;
@@ -204,6 +220,14 @@ function validateCard(node, complete, errors) {
   }
   const names = Object.keys(node.parts);
   if (names.some((name) => !CARD_PARTS[name])) errors.push('Card contains unsupported parts.');
+  if (node.order !== undefined) {
+    const available = availableCardRegions(node.parts);
+    if (!Array.isArray(node.order) || node.order.length !== available.length
+      || new Set(node.order).size !== node.order.length
+      || node.order.some((region) => !available.includes(region))) {
+      errors.push('Card order must contain each visible region exactly once.');
+    }
+  }
   if (!names.some((name) => ['title', 'description'].includes(name))) errors.push('Card needs a title or description.');
   for (const name of names.filter((part) => CARD_PARTS[part])) {
     const part = node.parts[name];
