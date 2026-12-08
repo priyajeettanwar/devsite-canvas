@@ -1,2 +1,37 @@
-# devsite-canvas
-A prototype for flexible developer-site authoring with reusable layouts and platform-controlled styling.
+# DevSite Canvas
+
+**Description:** A prototype for flexible developer-site authoring with reusable layouts and platform-controlled styling.
+
+A standalone, local proof of concept for a developer-site authoring experience. It does not depend on the existing DevSite connector, block syntax, or delivery runtime. The example content and sample image are adapted from the local DevDocs Reference cards and columns examples.
+
+## Run locally
+
+Install Node.js and npm, then run these commands from the project directory:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local address printed by Vite. For prerequisites, a walkthrough, and troubleshooting, see [HOW_TO_RUN.md](HOW_TO_RUN.md).
+
+Select a stack or grid in **Structure**, add elements, and select any element to edit it. Use **Save draft** to persist to this browser, **Open page** to view the saved draft through the same renderer, and **Export JSON** / **Import JSON** to move a page. Drafts are local to the browser and are not shared or published.
+
+## Checks
+
+```sh
+npm test
+npm run build
+```
+
+## What this proves
+
+- Cards and image/text layouts are composed from the same stack, grid, image, heading, text and link primitives. Code is also supported.
+- The author chooses from platform-owned surfaces and column counts; mobile grids collapse automatically. React Spectrum 2 powers editor controls and the surface colors use its style macro tokens.
+- Page data is versioned independently of the React editor. Markdown in text elements is rendered without raw HTML. JSON imports reject unsupported structures and fields rather than discarding them.
+
+## Boundaries
+
+This is not a CMS or a production publishing system. It has no authentication, server storage, multi-user editing, revision history, accessibility certification, server-side enforcement, or migration/import of existing Markdown/MDX pages. Only the displayed examples were recreated; no existing repository is modified. Export is this prototype's JSON format, not a DevSite-compatible page. The standalone page reads the saved local browser draft.
+
+Drafts may be incomplete while editing; export validates the supported fields, URLs and image alternative text. Editor-side validation is not a security or policy boundary. A production service must independently validate and authorize every revision before publishing. The placeholder site chrome and approved surfaces demonstrate platform control, but are not an approved Adobe Developer site theme and have not been compared for visual parity. Not every interaction can be expressed with layout primitives; interactive features require maintained behavior.
