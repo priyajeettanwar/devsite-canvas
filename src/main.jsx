@@ -6,8 +6,8 @@ import { TextField } from '@react-spectrum/s2/TextField';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import Markdown from 'react-markdown';
 import {
-  CONTAINERS, STORAGE_KEY, createNode, findNode, moveNode, removeNode,
-  safeUrl, samplePage, updateNode, validatePage,
+  CARD_LAYOUTS, CARD_PARTS, CONTAINERS, STORAGE_KEY, createNode, findNode, moveNode, removeNode,
+  safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage,
 } from './model.js';
 import './styles.css';
 
@@ -32,8 +32,49 @@ function PageNode({ node }) {
     case 'image': return safeUrl(node.src) ? <img className="page-image" src={node.src} alt={node.alt} /> : <p className="preview-warning">Add a valid image URL.</p>;
     case 'link': return safeUrl(node.href) ? <a className="page-link" href={node.href} target="_blank" rel="noreferrer">{node.text}</a> : <p className="preview-warning">Add a valid link URL.</p>;
     case 'code': return <pre><code>{node.text}</code></pre>;
+    case 'card': return <CardBlock node={node} />;
     default: return <p className="preview-warning">Unsupported element.</p>;
   }
+}
+
+// The platform owns part order and styling; authors only choose which parts appear and the layout.
+function CardBlock({ node }) {
+  const { image, title, description, link, button } = node.parts;
+  const action = (part, className) => (safeUrl(part.href)
+    ? <a className={className} href={part.href} target="_blank" rel="noreferrer">{part.text}</a>
+    : <p className="preview-warning">Add a valid link URL.</p>);
+  return <div className={`page-card card-${node.layout}`}>
+    {image && (safeUrl(image.src) ? <img className="card-image" src={image.src} alt={image.alt} /> : <p className="preview-warning">Add a valid image URL.</p>)}
+    <div className="card-body">
+      {title && <h3>{title.text}</h3>}
+      {description && <div className="page-text"><Markdown skipHtml>{description.text}</Markdown></div>}
+      {(link || button) && <div className="card-actions">
+        {button && action(button, 'card-button')}
+        {link && action(link, 'page-link')}
+      </div>}
+    </div>
+  </div>;
+}
+
+function CardInspector({ node, onChange }) {
+  return <>
+    <label className="field">Layout<select value={node.layout} onChange={(e) => onChange({ ...node, layout: e.target.value })}>
+      {CARD_LAYOUTS.map((layout) => <option key={layout} value={layout}>{layout[0].toUpperCase() + layout.slice(1)}</option>)}
+    </select></label>
+    <fieldset className="part-toggles"><legend>Parts</legend>
+      {Object.entries(CARD_PARTS).map(([name, { label }]) => <label key={name} className="part-toggle">
+        <input type="checkbox" checked={Boolean(node.parts[name])} onChange={(e) => onChange(setCardPart(node, name, e.target.checked))} />{label}
+      </label>)}
+    </fieldset>
+    {node.parts.image && <><TextField label="Image URL" value={node.parts.image.src} onChange={(src) => onChange(updateCardPart(node, 'image', { src }))} />
+      <TextField label="Image alternative text" value={node.parts.image.alt} onChange={(alt) => onChange(updateCardPart(node, 'image', { alt }))} /></>}
+    {node.parts.title && <TextField label="Title" value={node.parts.title.text} onChange={(text) => onChange(updateCardPart(node, 'title', { text }))} />}
+    {node.parts.description && <label className="field">Description (Markdown supported)<textarea rows="4" value={node.parts.description.text} onChange={(e) => onChange(updateCardPart(node, 'description', { text: e.target.value }))} /></label>}
+    {['button', 'link'].filter((name) => node.parts[name]).map((name) => <React.Fragment key={name}>
+      <TextField label={`${CARD_PARTS[name].label} text`} value={node.parts[name].text} onChange={(text) => onChange(updateCardPart(node, name, { text }))} />
+      <TextField label={`${CARD_PARTS[name].label} URL`} value={node.parts[name].href} onChange={(href) => onChange(updateCardPart(node, name, { href }))} />
+    </React.Fragment>)}
+  </>;
 }
 
 function Tree({ node, selected, onSelect, depth = 0 }) {
@@ -42,6 +83,7 @@ function Tree({ node, selected, onSelect, depth = 0 }) {
       <span className="tree-icon">{CONTAINERS.includes(node.type) ? '▦' : '·'}</span>
       <span>{node.id === 'root' ? 'Page content' : node.type}</span>
       {node.type === 'heading' && <span className="tree-detail">{node.text}</span>}
+      {node.type === 'card' && <span className="tree-detail">{node.parts.title?.text || node.layout}</span>}
     </button>
     {node.children?.length > 0 && <ul>{node.children.map((child) => <Tree key={child.id} node={child} selected={selected} onSelect={onSelect} depth={depth + 1} />)}</ul>}
   </li>;
@@ -207,13 +249,14 @@ function App() {
         {selected.type === 'code' && <TextField label="Language label" value={selected.language} onChange={(language) => editNode({ language })} />}
         {selected.type === 'image' && <><TextField label="Image URL" value={selected.src} onChange={(src) => editNode({ src })} /><TextField label="Alternative text" value={selected.alt} onChange={(alt) => editNode({ alt })} /></>}
         {selected.type === 'link' && <TextField label="Link URL" value={selected.href} onChange={(href) => editNode({ href })} />}
+        {selected.type === 'card' && <CardInspector node={selected} onChange={(next) => changePage({ ...page, root: updateNode(page.root, selected.id, () => next) })} />}
         {selected.id !== page.root.id && <div className="node-actions">
           <Button variant="secondary" onPress={() => changePage({ ...page, root: moveNode(page.root, selected.id, -1) })}>Move up</Button>
           <Button variant="secondary" onPress={() => changePage({ ...page, root: moveNode(page.root, selected.id, 1) })}>Move down</Button>
           <Button variant="negative" onPress={() => { if (window.confirm(`Remove this ${selected.type} and its contents?`)) { changePage({ ...page, root: removeNode(page.root, selected.id) }); setSelectedId(page.root.id); } }}>Remove</Button>
         </div>}
         {CONTAINERS.includes(selected.type) && <div className="add-section"><h3>Add to {selected.id === page.root.id ? 'page' : selected.type}</h3>
-          <div className="add-grid">{['stack', 'grid', 'heading', 'text', 'image', 'link', 'code'].map((type) => <button key={type} onClick={() => add(type)}><span>＋</span>{type}</button>)}</div>
+          <div className="add-grid">{['stack', 'grid', 'card', 'heading', 'text', 'image', 'link', 'code'].map((type) => <button key={type} onClick={() => add(type)}><span>＋</span>{type}</button>)}</div>
         </div>}
         <div className="validation"><strong>{warnings.length ? 'Needs attention' : 'Ready to export'}</strong>{warnings.map((warning) => <p key={warning}>{warning}</p>)}{!warnings.length && <p>Platform rules passed for this prototype.</p>}</div>
       </aside>

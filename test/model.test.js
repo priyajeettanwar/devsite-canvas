@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNode, findNode, moveNode, removeNode, safeUrl, samplePage, updateNode, validatePage } from '../src/model.js';
+import { createNode, findNode, moveNode, removeNode, safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage } from '../src/model.js';
 
 test('example uses the same primitives for both layouts and survives a JSON round trip', () => {
   const page = samplePage();
@@ -43,4 +43,41 @@ test('safe links and images include relative URLs but reject executable schemes'
   image.alt = '';
   image.src = 'javascript:alert(1)';
   assert.ok(validatePage(page, true).some((error) => error.includes('Images')));
+});
+
+test('card parts are named, so removing one part leaves the others intact', () => {
+  let node = createNode('card', 'c');
+  node = updateCardPart(node, 'description', { text: 'Kept' });
+  node = setCardPart(node, 'image', false);
+  assert.equal(node.parts.image, undefined);
+  assert.equal(node.parts.description.text, 'Kept');
+  assert.equal(node.parts.link.text, 'Learn more');
+  node = setCardPart(node, 'button', true);
+  node = setCardPart(node, 'image', true);
+  assert.equal(node.parts.button.text, 'Get started');
+  assert.ok(node.parts.image.src);
+  const page = samplePage();
+  page.root.children.push(node);
+  assert.deepEqual(validatePage(page, true), []);
+});
+
+test('cards reject unknown parts, unknown layouts, empty content and unsafe links', () => {
+  const page = samplePage();
+  const node = createNode('card', 'c');
+  page.root.children.push(node);
+  node.layout = 'diagonal';
+  assert.ok(validatePage(page).some((e) => e.includes('layout')));
+  node.layout = 'stacked';
+  node.parts.video = { src: 'x.mp4' };
+  assert.ok(validatePage(page).some((e) => e.includes('unsupported parts')));
+  delete node.parts.video;
+  node.parts.link.style = 'red';
+  assert.ok(validatePage(page).some((e) => e.includes('Card link is invalid')));
+  delete node.parts.link.style;
+  node.parts.link.href = 'javascript:alert(1)';
+  assert.ok(validatePage(page, true).some((e) => e.includes('Links')));
+  node.parts.link.href = '/ok';
+  delete node.parts.title;
+  delete node.parts.description;
+  assert.ok(validatePage(page).some((e) => e.includes('title or description')));
 });

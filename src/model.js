@@ -1,7 +1,37 @@
-export const TYPES = ['stack', 'grid', 'heading', 'text', 'image', 'link', 'code'];
+export const TYPES = ['stack', 'grid', 'heading', 'text', 'image', 'link', 'code', 'card'];
 export const CONTAINERS = ['stack', 'grid'];
 export const SURFACES = ['plain', 'neutral', 'emphasized'];
 export const STORAGE_KEY = 'devsite-composer-draft-v1';
+
+// Cards expose named parts instead of positional slots, so removing one part cannot shift the others.
+export const CARD_LAYOUTS = ['stacked', 'horizontal', 'centered'];
+export const CARD_PARTS = {
+  image: { label: 'Image', fields: ['src', 'alt'], defaults: { src: '/assets/reference-column.jpg', alt: 'Reference example' } },
+  title: { label: 'Title', fields: ['text'], defaults: { text: 'Card title' } },
+  description: { label: 'Description', fields: ['text'], defaults: { text: 'A short description of this resource.' } },
+  link: { label: 'Link', fields: ['text', 'href'], defaults: { text: 'Learn more', href: 'https://developer.adobe.com/' } },
+  button: { label: 'Button', fields: ['text', 'href'], defaults: { text: 'Get started', href: 'https://developer.adobe.com/' } },
+};
+
+const card = (id, layout, partNames, overrides = {}) => ({
+  id,
+  type: 'card',
+  layout,
+  parts: Object.fromEntries(partNames.map((name) => [name, { ...CARD_PARTS[name].defaults, ...overrides[name] }])),
+});
+
+export function setCardPart(node, part, enabled) {
+  if (node.type !== 'card' || !CARD_PARTS[part]) return node;
+  const parts = { ...node.parts };
+  if (enabled) parts[part] = parts[part] || { ...CARD_PARTS[part].defaults };
+  else delete parts[part];
+  return { ...node, parts };
+}
+
+export function updateCardPart(node, part, patch) {
+  if (node.type !== 'card' || !node.parts[part]) return node;
+  return { ...node, parts: { ...node.parts, [part]: { ...node.parts[part], ...patch } } };
+}
 
 const stack = (id, children, surface = 'plain') => ({ id, type: 'stack', surface, children });
 const grid = (id, children, columns = 3) => ({ id, type: 'grid', columns, children });
@@ -36,6 +66,14 @@ export function samplePage() {
           link('split-link', 'Learn more'),
         ]),
       ], 2),
+      heading('config-heading', 'One card block, many variations'),
+      text('config-text', 'Each card below is the same configurable block. Authors turn parts on or off and pick a platform layout instead of requesting a new component.'),
+      grid('config-grid', [
+        card('config-card-full', 'stacked', ['image', 'title', 'description', 'link'], { title: { text: 'Full card' } }),
+        card('config-card-text', 'stacked', ['title', 'description', 'button'], { title: { text: 'Text and button' } }),
+        card('config-card-centered', 'centered', ['title', 'description', 'link'], { title: { text: 'Centered' } }),
+      ]),
+      card('config-card-horizontal', 'horizontal', ['image', 'title', 'description', 'button'], { title: { text: 'Horizontal layout' } }),
     ]),
   };
 }
@@ -49,6 +87,7 @@ export function createNode(type, id) {
     case 'image': return { id, type, src: '/assets/reference-column.jpg', alt: 'Reference example' };
     case 'link': return link(id, 'Learn more');
     case 'code': return { id, type, text: 'const hello = "world";', language: 'javascript' };
+    case 'card': return card(id, 'stacked', ['image', 'title', 'description', 'link']);
     default: throw new Error(`Unknown element type: ${type}`);
   }
 }
@@ -117,7 +156,7 @@ export function validatePage(page, complete = false) {
     const fields = {
       stack: ['surface', 'children'], grid: ['columns', 'children'],
       heading: ['text'], text: ['text'], image: ['src', 'alt'],
-      link: ['text', 'href'], code: ['text', 'language'],
+      link: ['text', 'href'], code: ['text', 'language'], card: ['layout', 'parts'],
     };
     if (Object.keys(node).some((key) => !['id', 'type', ...fields[node.type]].includes(key))) errors.push(`${node.type} contains unsupported fields.`);
     count += 1;
@@ -138,6 +177,10 @@ export function validatePage(page, complete = false) {
       return;
     }
     if ('children' in node) errors.push('Content elements cannot contain children.');
+    if (node.type === 'card') {
+      validateCard(node, complete, errors);
+      return;
+    }
     if (['heading', 'text', 'link', 'code'].includes(node.type) && typeof node.text !== 'string') errors.push(`${node.type} requires text.`);
     if (node.type === 'code' && typeof node.language !== 'string') errors.push('Code requires a language.');
     if (node.type === 'image' && (typeof node.src !== 'string' || typeof node.alt !== 'string')) errors.push('Image requires a source and alternative text.');
@@ -151,4 +194,28 @@ export function validatePage(page, complete = false) {
   if (page.root?.type !== 'stack') errors.push('Page root must be a stack.');
   visit(page.root, 0);
   return [...new Set(errors)];
+}
+
+function validateCard(node, complete, errors) {
+  if (!CARD_LAYOUTS.includes(node.layout)) errors.push('Unsupported card layout.');
+  if (!node.parts || typeof node.parts !== 'object' || Array.isArray(node.parts)) {
+    errors.push('Card requires parts.');
+    return;
+  }
+  const names = Object.keys(node.parts);
+  if (names.some((name) => !CARD_PARTS[name])) errors.push('Card contains unsupported parts.');
+  if (!names.some((name) => ['title', 'description'].includes(name))) errors.push('Card needs a title or description.');
+  for (const name of names.filter((part) => CARD_PARTS[part])) {
+    const part = node.parts[name];
+    const { fields } = CARD_PARTS[name];
+    if (!part || typeof part !== 'object' || Object.keys(part).some((key) => !fields.includes(key))
+      || fields.some((field) => typeof part[field] !== 'string')) {
+      errors.push(`Card ${name} is invalid.`);
+      continue;
+    }
+    if (!complete) continue;
+    if (fields.includes('text') && !part.text.trim()) errors.push(`Card ${name} text is required.`);
+    if (name === 'image' && (!part.alt.trim() || !safeUrl(part.src))) errors.push('Images need alternative text and a valid URL.');
+    if (fields.includes('href') && !safeUrl(part.href)) errors.push('Links need a valid URL.');
+  }
 }

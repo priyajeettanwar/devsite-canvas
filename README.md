@@ -15,7 +15,7 @@ npm run dev
 
 Open the local address printed by Vite. For prerequisites, a walkthrough, and troubleshooting, see [HOW_TO_RUN.md](HOW_TO_RUN.md).
 
-Select a stack or grid in **Structure**, add elements, and select any element to edit it. Use **Save draft** to persist to this browser, **Open page** to view the saved draft through the same renderer, and **Export JSON** / **Import JSON** to move a page. Drafts are local to the browser and are not shared or published.
+Select a stack or grid in **Structure**, add elements (including a configurable card), and select any element to edit it. Use **Save draft** to persist to this browser, **Open page** to view the saved draft through the same renderer, and **Export JSON** / **Import JSON** to move a page. Drafts are local to the browser and are not shared or published.
 
 ## Checks
 
@@ -29,6 +29,7 @@ npm run build
 - Cards and image/text layouts are composed from the same stack, grid, image, heading, text and link primitives. Code is also supported.
 - The author chooses from platform-owned surfaces and column counts; mobile grids collapse automatically. React Spectrum 2 powers editor controls and the surface colors use its style macro tokens.
 - Page data is versioned independently of the React editor. Markdown in text elements is rendered without raw HTML. JSON imports reject unsupported structures and fields rather than discarding them.
+- A configurable **Card** block shows a second approach: the platform defines named parts (image, title, description, link, button) and layouts (stacked, horizontal, centered); authors turn parts on or off and pick a layout instead of requesting a new card component. Parts are named rather than positional, so removing one cannot shift content into the wrong place. Unknown parts or layouts are rejected, and a card needs a title or description.
 
 ## Boundaries
 
