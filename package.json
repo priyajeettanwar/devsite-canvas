@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@react-spectrum/s2": "^1.9.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-to-markdown": "^2.2.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0"

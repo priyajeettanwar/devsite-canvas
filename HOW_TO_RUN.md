@@ -30,6 +30,7 @@
 - Choose **Save draft** to keep changes in this browser. Drafts are not automatically saved, shared, or published.
 - Choose **Open page** to view the saved draft. Save first if you have unsaved changes.
 - Use **Export JSON** and **Import JSON** to move prototype pages. Image URLs must still point to accessible images; the JSON export does not include image files.
+- Use **Export Markdown** to generate a page for a DevDocs content repository. See [Export to DevDocs](README.md#export-to-devdocs) for the preview and image requirements.
 
 ## Test and preview a production build
 

@@ -9,6 +9,7 @@ import {
   CARD_LAYOUTS, CARD_PARTS, CONTAINERS, STORAGE_KEY, createNode, findNode, getCardOrder,
   moveCardRegion, moveNode, removeNode, safeUrl, samplePage, setCardPart, updateCardPart, updateNode, validatePage,
 } from './model.js';
+import { exportMarkdown, markdownFileName } from './markdown.js';
 import './styles.css';
 
 const surfaces = {
@@ -196,6 +197,18 @@ function App() {
     setNotice('Page exported as JSON. This is not a published DevSite page.');
   }
 
+  function downloadMarkdown() {
+    const { markdown, errors, warnings } = exportMarkdown(page);
+    if (errors.length) return setNotice(`Markdown not exported: ${errors.join(' ')}`);
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = markdownFileName(page.title);
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice(`DevDocs Markdown exported. Preview it with a DevSite build that includes the Canvas blocks.${warnings.length ? ` Check: ${warnings.join(' ')}` : ''}`);
+  }
+
   async function importPage(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -236,6 +249,7 @@ function App() {
         <Button variant="secondary" onPress={() => fileInput.current?.click()}>Import JSON</Button>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importPage} />
         <Button variant="secondary" onPress={download}>Export JSON</Button>
+        <Button variant="secondary" onPress={downloadMarkdown}>Export Markdown</Button>
         <Button variant="primary" onPress={save}>Save draft</Button>
       </div>
     </header>
